@@ -78,7 +78,7 @@ follows.
 | Only a tailcat `Client` opens connections. `Server` has no dial method, and the client's netstack refuses every inbound flow. | The side that opens SMB and control sessions to the ASIAIR must be the client, and that side is Commander. |
 | An address is `tc` + base64url(CBOR) of the server's public keys, a pre-shared key (PSK) and the DERP region. | The address is a secret bearer capability, not a public identifier. It is stable across restarts only if the key, the PSK and a fixed region are all persisted. |
 | A tailcat "saved key" is a server identity: node private key, PSK and region. | What goes in the remote's env is the remote's server secret, not an address Commander serves. |
-| `AllowedClients` pins clients: an empty list admits everyone, a non-empty list admits only those keys, and keys can be added but never removed. The pinned release has no trust-on-first-use hook; an upstream `AllowClient` hook would replace `AllowedClients`. | Pinning a key known before the first packet works on the pinned release. Trust-on-first-use (TOFU) cannot be done safely on it. |
+| The `AllowClient` hook decides admission: it is asked about each client key that is not yet connected, again on each retry while it refuses, and a nil hook admits everyone. | The server always sets the hook, admitting only the pinned key, and the hook is where a rejected key is seen. |
 | A client key the server does not admit is dropped silently: the client sees only a timeout, as from a remote that is down. | Commander cannot tell a mismatched `.env` from a down remote, so the card's wording names both causes. |
 | The library, CLI and protocol have no key rotation. | Rotation would be a protocol of Commander's own. |
 | A `Client` does not recover by itself after its server restarts (still disconnected after 300 s). A freshly built `Client` connects in about 0.1–0.3 s over public DERP. After first use, `Ping` returns immediately and proves nothing. With both processes alive, the same client recovers within seconds of a link returning. | Commander runs its own heartbeat and client-rebuild loop per remote, and a rebuild is needed only after a server restart. |
@@ -122,7 +122,7 @@ remote.
  |              |                                 |      |                                     |
  |              v                                 |      | tailcat Server                      |
  | site registry: Dial, Probe, Broadcast,         |      |   key, PSK, fixed region from .env  |
- |   MeasureDigests, State, Costs; admission      |      |   AllowedClients = [Commander key]  |
+ |   MeasureDigests, State, Costs; admission      |      |   AllowClient admits Commander key  |
  |   |-- local site (null object): net.Dialer ----+-LAN> |   refuses to start without it       |
  |   '-- remote site R: tailcat Client R =========+=WG==>|   forwards TCP 445, TCP 4700,       |
  |                                                | via  |   UDP 4720 to IPs that answered ----+--> ASIAIR(s)
@@ -231,11 +231,11 @@ version from the content rather than stamping `CurrentSchemaVersion`, and `Load`
 version as it is, without migrating it or refreshing `.bak`. So running a binary that predates
 the remotes schema version means removing every remote first, which the operator docs state.
 
-The remote starts with `AllowedClients = [Commander's key]` and **refuses to start when the pin is
-missing or malformed**, since an empty list admits everyone and a missing variable must fail
-closed rather than open. Both directions are pinned from the first packet: Commander pins the
+The remote starts with an `AllowClient` hook that admits only Commander's key and **refuses to
+start when the pin is missing or malformed**, since a missing variable must fail closed rather than
+open. Both directions are pinned from the first packet: Commander pins the
 remote through the address (WireGuard's IK handshake authenticates the server's static key, and
-the PSK binds the session), and the remote pins Commander through its allowlist. There is **no
+the PSK binds the session), and the remote pins Commander through its admission hook. There is **no
 first-connection key exchange and no TOFU window**.
 
 | Action | Commander | Remote | Effect |
@@ -635,9 +635,9 @@ the remote's id, among the newest 500 unacknowledged alerts, so one buried deepe
 auto-acknowledged and stays until the operator acknowledges it.
 
 Direct versus relayed and the relay region come from the remote's per-peer `Server.Status()`,
-carried in *hello*, because the client cannot name its own region. tailcat reports a rejected client
-key only as one debug log line, so the warnings list shows rejections of *other* keys, parsed from
-that line under the wrapper behaviour tests that guard tailcat bumps (§11). Each raises a Warn
+carried in *hello*, because the client cannot name its own region. The server's `AllowClient` hook sees
+every key it refuses, so the warnings list shows rejections of *other* keys, rate-limited per key
+since a refused client retries about once a second. Each raises a Warn
 `remote_foreign_key` alert as evidence the address leaked; it stays until that remote is re-paired
 or the operator acknowledges it, never clearing on its own. Commander's own rejected key gets no
 *hello* through, and its remote reads *Waiting for first connection* or *Unreachable* with the
@@ -738,7 +738,7 @@ material change fails one leg:
 | Material change | Fails |
 | --- | --- |
 | An API break | Compilation, since only the tunnel wrapper imports tailcat. |
-| A behaviour change | The wrapper's behaviour tests, which pin what the design relies on (an empty allowlist admits everyone, the forwarding policy holds in the per-flow handlers, tunnel errors classify as network errors, and the rejected-key and DERP home-region log lines keep the forms the remote parses, since the library exposes neither through its API), and the real-tunnel tests. |
+| A behaviour change | The wrapper's behaviour tests, which pin what the design relies on (a nil `AllowClient` hook admits everyone, the forwarding policy holds in the per-flow handlers, tunnel errors classify as network errors, and the DERP home-region log lines keep the forms the remote parses, since the library does not expose that state through its API), and the real-tunnel tests. |
 | A wire break | The cross-version test. |
 
 The gate does not run the Docker integration suite in `test/integration`. The local test relay is
@@ -780,7 +780,7 @@ Each invariant names the tests that guard it; `test/COVERAGE.md` maps them in fu
    a rig keeps its history across paths. — `TestRigMovesBetweenSites`, `TestRepairKeepsHistory`.
 7. A remote admits no client other than its pinned Commander key, and refuses to start without a
    pin. — `TestRemoteRefusesWithoutPin`, `TestRemoteVerbRefusesWithoutPin`,
-   `TestRemoteRejectsUnpinnedClient`, `TestRejectedKeyLogLineForm`.
+   `TestRemoteRejectsUnpinnedClient`, `TestTailcatNilAllowClientAdmitsEveryone`.
 8. A remote forwards only TCP 445, TCP 4700 and UDP 4720, only to IPv4 addresses on its allowlist,
    which holds only addresses that answered its own `scan_air` broadcast; its *hash* call reaches
    only those addresses, and its *broadcast* call sends only its own fixed `scan_air` request. —
@@ -941,9 +941,8 @@ own liveness layer, and exposes Commander's host to inbound flows. The paste-int
 is the same either way.
 
 **Trust on first use**, where the remote presents its key on first connection and both sides then
-lock the peer's key. Pinning a pre-known key works on the released tailcat; TOFU needs the unreleased
-`AllowClient` hook and still has a first-come window in which whoever presents the address first
-wins. Commander mints both identities, so both pins exist before the first packet.
+lock the peer's key. The `AllowClient` hook could implement it, but TOFU has a first-come window in which whoever
+presents the address first wins. Commander mints both identities, so both pins exist before the first packet.
 
 **In-band key rotation** authenticated by the existing key. tailcat has no rotation anywhere, so
 this would be a key-exchange protocol of Commander's own, with a half-rotated lockout as its failure

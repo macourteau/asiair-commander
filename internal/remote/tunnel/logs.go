@@ -77,16 +77,11 @@ func pskRaw(p tailcat.PresharedKey) []byte {
 	return b
 }
 
-// tailcat reports a client it does not admit only as this debug line
-// (locoBackend.onMeow in v0.7.0), so a rejected key is recovered from it. A
-// behaviour test pins the form, so a tailcat bump that changes it fails the
-// gate rather than silently losing the rejection alert.
-var rejectedMeowLine = regexp.MustCompile(`ignoring meow from (nodekey:[0-9a-f]{64}): not in allowedClients`)
-
-// magicsock reports its relay connection state only in log lines on v0.7.0
-// (the health tracker that records it is unexported). The connected line is
-// logged once per (re)connection, the receive-error and closing lines when a
-// connection is lost. A behaviour test pins them like the rejected-key line.
+// magicsock reports its relay connection state only in log lines (the health
+// tracker that records it is unexported). The connected line is logged once
+// per (re)connection, the receive-error and closing lines when a connection is
+// lost. A behaviour test pins them, so a tailcat bump that changes them fails
+// the gate rather than silently losing the relay state.
 var (
 	derpConnectedLine = regexp.MustCompile(`derp-(\d+) connected; connGen=`)
 	derpLostLine      = regexp.MustCompile(`derp\.Recv\(derp-(\d+)\): |closing connection to derp-(\d+)`)
