@@ -560,11 +560,11 @@ func TestRemoteRejectsUnpinnedClient(t *testing.T) {
 	}
 }
 
-// TestTailcatEmptyAllowlistAdmitsEveryone pins the tailcat behaviour the
-// fail-closed pin check exists for: on v0.7.0 an empty AllowedClients list
-// admits any client key. If a bump changes that, this test fails so the
-// wrapper's assumptions are re-read before the bump merges.
-func TestTailcatEmptyAllowlistAdmitsEveryone(t *testing.T) {
+// TestTailcatNilAllowClientAdmitsEveryone pins the tailcat behaviour that
+// makes the server always set its AllowClient hook: a nil hook admits any
+// client key. If a bump changes that, this test fails so the wrapper's
+// assumptions are re-read before the bump merges.
+func TestTailcatNilAllowClientAdmitsEveryone(t *testing.T) {
 	t.Parallel()
 	relay := startLocalRelay(t)
 	s := &tailcat.Server{Key: key.NewNode(), Region: relay.region.def, Logf: func(string, ...any) {}}
@@ -575,25 +575,10 @@ func TestTailcatEmptyAllowlistAdmitsEveryone(t *testing.T) {
 	c := &tailcat.Client{Server: s.TailcatAddr(), Key: key.NewNode(), Logf: func(string, ...any) {}}
 	defer c.Close()
 	if _, err := c.Ping(dialCtx(t, 20*time.Second)); err != nil {
-		t.Fatalf("a random client key was not admitted by an empty allowlist: %v", err)
+		t.Fatalf("a random client key was not admitted by a nil AllowClient: %v", err)
 	}
 	if _, ok := s.Status().Peer[c.PublicKey()]; !ok {
 		t.Fatal("the random client is not a peer")
-	}
-}
-
-// TestRejectedKeyLogLineForm pins the debug line tailcat v0.7.0 logs for a
-// refused key, which is the only report of it; the real-tunnel rejection test
-// pins that tailcat still emits it.
-func TestRejectedKeyLogLineForm(t *testing.T) {
-	k := key.NewNode().Public()
-	line := fmt.Sprintf("ignoring meow from %v: not in allowedClients", k.String())
-	m := rejectedMeowLine.FindStringSubmatch(line)
-	if m == nil || m[1] != k.String() {
-		t.Fatalf("rejected-key line %q not recognised (match %v)", line, m)
-	}
-	if rejectedMeowLine.MatchString(fmt.Sprintf("got meow from %v", k.String())) {
-		t.Fatal("an admitted meow was taken for a rejection")
 	}
 }
 

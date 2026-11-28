@@ -116,8 +116,8 @@ const (
 )
 
 // validate checks the parts of a config every server implementation needs. A
-// server without a pin would admit everyone on tailcat v0.7.0, so it fails
-// closed here.
+// server without a pin has nothing to admit, so it fails closed here rather
+// than start a remote no Commander can reach.
 func (cfg *ServerConfig) validate() error {
 	switch {
 	case cfg.Env == nil:
@@ -191,13 +191,13 @@ func StartServer(cfg ServerConfig) (Server, error) {
 	ts := &tailcat.Server{
 		Key:          env.serverKey,
 		PresharedKey: env.ci.PresharedKey,
-		// The pin: on v0.7.0 a non-empty list admits only these keys, and
-		// validate guarantees it is non-empty.
-		AllowedClients: []key.NodePublic{env.clientPub},
-		Logf:           tailcatLogf(s.log, "server", s.red, s.observe),
-		OnTCP:          s.onTCP,
-		OnTCPForward:   s.onTCPForward,
-		OnUDPForward:   s.onUDPForward,
+		// The pin: the hook admits only the pinned key. tailcat admits
+		// everyone when the hook is nil, so it is always set.
+		AllowClient:  s.allowClient,
+		Logf:         tailcatLogf(s.log, "server", s.red, s.observe),
+		OnTCP:        s.onTCP,
+		OnTCPForward: s.onTCPForward,
+		OnUDPForward: s.onUDPForward,
 		// Defence in depth: the packet filter admits only the protocol port on
 		// the server's own address; OnTCP is the per-connection gate behind it.
 		ServedTCPPorts: []filter.PortRange{{First: protocolPort, Last: protocolPort}},
@@ -285,13 +285,20 @@ func proxyDatagrams(a, b net.Conn) {
 	pump(b, a)
 }
 
-// observe recovers from tailcat's log lines what v0.7.0 exposes no API for:
-// rejected client keys and the DERP home connection's state.
-func (s *tailcatServer) observe(line string) {
-	if m := rejectedMeowLine.FindStringSubmatch(line); m != nil {
-		s.noteRejected(m[1])
-		return
+// allowClient is tailcat's admission hook. It is asked about a client that is
+// not yet connected, again on each of its retries (about one a second) while
+// it is refused; noteRejected rate-limits the resulting events.
+func (s *tailcatServer) allowClient(k key.NodePublic) bool {
+	if k == s.cfg.Env.clientPub {
+		return true
 	}
+	s.noteRejected(k.String())
+	return false
+}
+
+// observe recovers from tailcat's log lines what it exposes no API for: the
+// DERP home connection's state.
+func (s *tailcatServer) observe(line string) {
 	if m := derpConnectedLine.FindStringSubmatch(line); m != nil {
 		if id, ok := parseRegionID(m); ok && id == s.homeID {
 			if !s.home.Swap(true) {
@@ -339,9 +346,8 @@ func (s *tailcatServer) noteRejected(k string) {
 	s.rejMu.Unlock()
 
 	s.log.Warn("tunnel: rejected a client key other than the pinned one", "client_key", k)
-	// tailcat logs the rejection while holding its backend lock, so the
-	// callback must not run on this goroutine: a blocking one would stall
-	// every meow, the pinned client's included.
+	// The callback runs off tailcat's admission goroutine: a blocking one
+	// would hold up tailcat's answer to every retry of this key.
 	if cb := s.cfg.OnRejectedClient; cb != nil {
 		go cb(RejectedClient{Key: k})
 	}
