@@ -2,6 +2,8 @@ module github.com/macourteau/asiair-commander
 
 go 1.27.4
 
+toolchain go1.27.5
+
 require (
 	github.com/astrogo/fitsio v0.3.0
 	github.com/kardianos/service v1.3.0
