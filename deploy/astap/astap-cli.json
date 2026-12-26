@@ -1,7 +1,7 @@
 {
   "_comment": "Pinned ASTAP command-line solver (astap_cli), fetched at build time by tools/fetch-astap and bundled into the Docker image and Windows installer. MPL-2.0, redistribution permitted. version is the newest platform's ASTAP CLI release and each platform records its own (upstream rebuilds one without the others); sha256 is computed over the per-platform .zip. Bumped by .github/workflows/update-astap-cli.yml, which also mirrors the pinned zips to the mirror_tag prerelease on mirror_repo (astap-cli-VERSION when mirror_tag is absent). mirror_tag names exact bytes, not a version, because upstream re-zips or rebuilds without moving a version. That mirror is what makes a pinned build reproducible: SourceForge overwrites the version-less latest URL in place and keeps only one historical CLI snapshot in its older/ folder, so superseded pins vanish upstream. The mirror releases are public, so the fallback downloads them without credentials; with GH_TOKEN or GITHUB_TOKEN set it also tries the API asset endpoint, which is how a private fork's mirror is read. Deleting a mirror release breaks every Commander release pinned to that version.",
-  "version": "2026.11.01",
-  "mirror_tag": "astap-cli-2026.11.01-0ad573fd",
+  "version": "2026.12.12",
+  "mirror_tag": "astap-cli-2026.12.12-a1fecb3f",
   "base_url": "https://sourceforge.net/projects/astap-program/files",
   "mirror_repo": "macourteau/asiair-commander",
   "platforms": {
@@ -9,29 +9,29 @@
       "dir": "macOS installer",
       "file": "astap_command-line_version_macOS_M1.zip",
       "bin": "astap_cli",
-      "version": "2026.10.30",
-      "sha256": "db11b837920c7a92d604e588e907afb72cabf88999036a9ba3df3203668b91a5"
+      "version": "2026.12.12",
+      "sha256": "1cd3cc1905e8db1c1616e1e7ec55ff7e5f30bd3c30df62bda071213617d07ae6"
     },
     "linux/amd64": {
       "dir": "linux_installer",
       "file": "astap_command-line_version_Linux_amd64.zip",
       "bin": "astap_cli",
-      "version": "2026.10.30",
-      "sha256": "3f19121d39d1855e6e01c1419658ec6a5e0610c554ca32dc6bf903f1146ba1b3"
+      "version": "2026.12.12",
+      "sha256": "55d319df0ae60248af8f4e0cbc41fee20b6cb9247ec9f7ed5f07cbc7aa7a5f86"
     },
     "linux/arm64": {
       "dir": "linux_installer",
       "file": "astap_command-line_version_Linux_aarch64.zip",
       "bin": "astap_cli",
-      "version": "2026.10.30",
-      "sha256": "55055cf9d1daa5a96d05f624b3f0e4c61dca9da3ec43657d651528e2db5dbca7"
+      "version": "2026.12.12",
+      "sha256": "ef477acb0d1423df9a4846e3e4dfc3e5ee526081948ce00444ed9f689475af7b"
     },
     "windows/amd64": {
       "dir": "windows_installer",
       "file": "astap_command-line_version_win64.zip",
       "bin": "astap_cli.exe",
-      "version": "2026.11.01",
-      "sha256": "90aff31165ac4c75e2b7ff5f896e5fa3ffb16cae3496d879c81e1d9ae2133a1f"
+      "version": "2026.12.12",
+      "sha256": "f32931ac4fe0ba34a49aeab5438bec8dc3af791be0ef601f3fa4d6b70bb1c887"
     }
   }
 }
